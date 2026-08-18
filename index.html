@@ -1,0 +1,728 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistema de Perfilación Geográfica - Robo de Automotores</title>
+    
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    
+    <style>
+        :root {
+            --bg-primary: #1e1e2f;
+            --bg-secondary: #2d2d44;
+            --accent-red: #ff5252;
+            --accent-blue: #448aff;
+            --accent-green: #69f0ae;
+            --text-main: #ffffff;
+            --text-muted: #a0a0b0;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-primary);
+            color: var(--text-main);
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        #sidebar {
+            width: 420px;
+            background-color: var(--bg-secondary);
+            display: flex;
+            flex-direction: column;
+            border-right: 1px solid #3d3d5c;
+            z-index: 1000;
+        }
+
+        .header {
+            padding: 15px;
+            background-color: #181824;
+            border-bottom: 1px solid #3d3d5c;
+        }
+
+        .header h2 {
+            margin: 0;
+            font-size: 1.1rem;
+            color: var(--accent-blue);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .header p {
+            margin: 5px 0 0 0;
+            font-size: 0.75rem;
+            color: var(--text-muted);
+        }
+
+        .content {
+            padding: 15px;
+            overflow-y: auto;
+            flex-grow: 1;
+        }
+
+        .panel-box {
+            background-color: rgba(0, 0, 0, 0.2);
+            border: 1px solid #3d3d5c;
+            border-radius: 6px;
+            padding: 12px;
+            margin-bottom: 15px;
+        }
+
+        .panel-box h3 {
+            margin-top: 0;
+            font-size: 0.9rem;
+            color: var(--accent-green);
+            border-bottom: 1px solid #3d3d5c;
+            padding-bottom: 5px;
+        }
+
+        label {
+            display: block;
+            font-size: 0.8rem;
+            margin-bottom: 4px;
+            color: var(--text-muted);
+        }
+
+        input[type="file"], input[type="text"], input[type="number"], select, button {
+            width: 100%;
+            padding: 8px;
+            margin-bottom: 8px;
+            border-radius: 4px;
+            border: 1px solid #4d4d73;
+            background-color: #1e1e2f;
+            color: #fff;
+            box-sizing: border-box;
+            font-size: 0.85rem;
+        }
+
+        button {
+            background-color: var(--accent-blue);
+            font-weight: bold;
+            cursor: pointer;
+            border: none;
+            transition: background 0.2s;
+        }
+
+        button:hover {
+            background-color: #2979ff;
+        }
+
+        .btn-danger {
+            background-color: #ff5252;
+        }
+
+        .btn-danger:hover {
+            background-color: #d32f2f;
+        }
+
+        .metric-row {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.85rem;
+            margin-bottom: 6px;
+        }
+
+        .metric-val {
+            font-weight: bold;
+            color: #fff;
+        }
+
+        #map {
+            flex-grow: 1;
+            height: 100%;
+            background-color: #121212;
+        }
+
+        .disclaimer {
+            font-size: 0.7rem;
+            color: #ff8a80;
+            background-color: rgba(255, 82, 82, 0.1);
+            padding: 8px;
+            border-left: 3px solid var(--accent-red);
+            border-radius: 3px;
+            margin-top: 10px;
+        }
+
+        .csv-format {
+            font-size: 0.7rem;
+            color: var(--text-muted);
+            background-color: rgba(0, 0, 0, 0.3);
+            padding: 6px;
+            border-radius: 3px;
+            margin-top: 4px;
+            font-family: monospace;
+        }
+
+        .toast {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background: #ff5252;
+            color: white;
+            padding: 12px 20px;
+            border-radius: 6px;
+            z-index: 9999;
+            opacity: 0;
+            transition: opacity 0.3s;
+            font-size: 0.85rem;
+        }
+
+        .toast.show {
+            opacity: 1;
+        }
+
+        .caso-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background-color: rgba(0,0,0,0.2);
+            padding: 5px 8px;
+            border-radius: 4px;
+            margin-bottom: 4px;
+            font-size: 0.8rem;
+        }
+
+        .caso-item button {
+            width: auto;
+            padding: 2px 8px;
+            margin: 0;
+            background-color: #ff5252;
+            font-size: 0.7rem;
+        }
+
+        .caso-item button:hover {
+            background-color: #d32f2f;
+        }
+
+        .input-group {
+            display: flex;
+            gap: 6px;
+            align-items: center;
+        }
+
+        .input-group input {
+            flex: 1;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="sidebar">
+        <div class="header">
+            <h2>Perfilación Geográfica</h2>
+            <p>Módulo de Análisis Robo - Hallazgo de Automotores</p>
+        </div>
+
+        <div class="content">
+            <!-- ==================== 1. CARGA DE DATOS (CSV) ==================== -->
+            <div class="panel-box">
+                <h3>1. Carga de Datos (CSV)</h3>
+                <label for="csvFileInput">Importar Archivo CSV:</label>
+                <input type="file" id="csvFileInput" accept=".csv" />
+                <div class="csv-format">
+                    Formato: <code>id,lat_robo,lon_robo,lat_hallazgo,lon_hallazgo</code>
+                </div>
+                <button onclick="cargarCasosDemo()" style="margin-top: 8px;">Cargar Serie de Ejemplo</button>
+            </div>
+
+            <!-- ==================== 2. CARGA MANUAL ==================== -->
+            <div class="panel-box">
+                <h3>2. Carga Manual de Casos</h3>
+                <label>ID del Caso:</label>
+                <input type="text" id="manual-id" placeholder="Ej: 001" />
+
+                <label>Latitud Robo:</label>
+                <input type="number" id="manual-lat-r" step="any" placeholder="-34.700" />
+
+                <label>Longitud Robo:</label>
+                <input type="number" id="manual-lon-r" step="any" placeholder="-58.550" />
+
+                <label>Latitud Hallazgo (opcional):</label>
+                <input type="number" id="manual-lat-h" step="any" placeholder="Dejar vacío si no hay" />
+
+                <label>Longitud Hallazgo (opcional):</label>
+                <input type="number" id="manual-lon-h" step="any" placeholder="Dejar vacío si no hay" />
+
+                <button onclick="agregarCasoManual()">➕ Agregar Caso</button>
+                <button onclick="limpiarTodos()" class="btn-danger" style="margin-top: 4px;">🗑️ Limpiar Todos los Casos</button>
+
+                <div id="lista-casos" style="margin-top: 8px;"></div>
+            </div>
+
+            <!-- ==================== 3. MÉTRICAS ESPACIALES ==================== -->
+            <div class="panel-box">
+                <h3>3. Métricas Espaciales</h3>
+                <div class="metric-row">
+                    <span>Total de Robos:</span>
+                    <span id="m-robos" class="metric-val">0</span>
+                </div>
+                <div class="metric-row">
+                    <span>Total de Hallazgos:</span>
+                    <span id="m-hallazgos" class="metric-val">0</span>
+                </div>
+                <div class="metric-row">
+                    <span>Radio de Canter:</span>
+                    <span id="m-radio" class="metric-val">0.00 km</span>
+                </div>
+                <div class="metric-row">
+                    <span>Dist. Media Robo-Hallaz:</span>
+                    <span id="m-dist-media" class="metric-val">0.00 km</span>
+                </div>
+                <div class="metric-row">
+                    <span>Desv. Estándar Dist.:</span>
+                    <span id="m-desv" class="metric-val">0.00 km</span>
+                </div>
+                <div class="metric-row">
+                    <span>NNI (Vecino Más Cerc.):</span>
+                    <span id="m-nni" class="metric-val">-</span>
+                </div>
+                <div class="metric-row">
+                    <span>Patrón Predominante:</span>
+                    <span id="m-patron" class="metric-val">-</span>
+                </div>
+            </div>
+
+            <!-- ==================== 4. OPCIONES DE CAPA ==================== -->
+            <div class="panel-box">
+                <h3>4. Opciones de Capa</h3>
+                <label><input type="checkbox" id="chkCanter" checked onchange="actualizarCapas()"> Círculo de Canter</label>
+                <label><input type="checkbox" id="chkVectores" checked onchange="actualizarCapas()"> Vectores Robo-Hallazgo</label>
+                <label><input type="checkbox" id="chkCentroide" checked onchange="actualizarCapas()"> Centroide Estimado</label>
+            </div>
+
+            <div class="disclaimer">
+                <strong>ADVERTENCIA METODOLÓGICA:</strong> Los resultados representan inferencias espaciales de apoyo investigativo. No constituyen prueba de autoría ni identificación automática de sospechosos.
+            </div>
+        </div>
+    </div>
+
+    <div id="map"></div>
+    <div id="toast" class="toast"></div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+
+    <script>
+        // ============================================
+        // CONFIGURACIÓN GLOBAL
+        // ============================================
+        let map;
+        let casos = [];
+        let capaRobos = L.layerGroup();
+        let capaHallazgos = L.layerGroup();
+        let capaVectores = L.layerGroup();
+        let capaCanter = L.layerGroup();
+        let capaCentroide = L.layerGroup();
+
+        const CLASIFICACION = {
+            MARAUDER: "Marauder / Localizado",
+            COMMUTER: "Commuter / Disperso",
+            MIXTO: "Mixto / Intermedio",
+            INSUFICIENTE: "Datos Insuficientes"
+        };
+
+        // ============================================
+        // INICIALIZACIÓN DEL MAPA
+        // ============================================
+        document.addEventListener('DOMContentLoaded', () => {
+            map = L.map('map').setView([-34.68, -58.53], 12);
+
+            L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+                attribution: '&copy; OpenStreetMap &copy; CARTO',
+                maxZoom: 18
+            }).addTo(map);
+
+            capaRobos.addTo(map);
+            capaHallazgos.addTo(map);
+            capaVectores.addTo(map);
+            capaCanter.addTo(map);
+            capaCentroide.addTo(map);
+
+            document.getElementById('csvFileInput').addEventListener('change', handleFileUpload);
+            actualizarCapas();
+            renderizarListaCasos();
+        });
+
+        // ============================================
+        // FUNCIONES GEOMÉTRICAS
+        // ============================================
+
+        function calcularHaversine(lat1, lon1, lat2, lon2) {
+            const R = 6371;
+            const dLat = (lat2 - lat1) * Math.PI / 180;
+            const dLon = (lon2 - lon1) * Math.PI / 180;
+            const a = Math.sin(dLat/2) ** 2 +
+                      Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                      Math.sin(dLon/2) ** 2;
+            return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+        }
+
+        function calcularCentroide(puntos) {
+            const n = puntos.length;
+            if (n === 0) return null;
+            
+            let sumLat = 0, sumLon = 0;
+            puntos.forEach(p => {
+                sumLat += p.lat_r;
+                sumLon += p.lon_r;
+            });
+            
+            return { lat: sumLat / n, lon: sumLon / n };
+        }
+
+        function calcularNNI(puntos) {
+            if (puntos.length < 3) return null;
+            
+            let sumaDistMin = 0;
+            puntos.forEach((p1, i) => {
+                let distMin = Infinity;
+                puntos.forEach((p2, j) => {
+                    if (i === j) return;
+                    const d = calcularHaversine(p1.lat_r, p1.lon_r, p2.lat_r, p2.lon_r);
+                    if (d < distMin) distMin = d;
+                });
+                sumaDistMin += distMin;
+            });
+            
+            const n = puntos.length;
+            const dObs = sumaDistMin / n;
+            
+            const lats = puntos.map(p => p.lat_r);
+            const lons = puntos.map(p => p.lon_r);
+            const anchoKm = calcularHaversine(
+                Math.min(...lats), Math.min(...lons),
+                Math.max(...lats), Math.min(...lons)
+            );
+            const altoKm = calcularHaversine(
+                Math.min(...lats), Math.min(...lons),
+                Math.min(...lats), Math.max(...lons)
+            );
+            const areaKm2 = Math.max(anchoKm * altoKm, 0.01);
+            
+            const densidad = n / areaKm2;
+            const dEsp = 1 / (2 * Math.sqrt(densidad));
+            
+            return dObs / dEsp;
+        }
+
+        function clasificarPatron(nni, desvEstandar, distMedia, radioCanter) {
+            if (nni === null) return CLASIFICACION.INSUFICIENTE;
+            
+            const coefVariacion = distMedia > 0 ? desvEstandar / distMedia : 0;
+            
+            if (nni < 0.7 && coefVariacion < 0.5 && radioCanter < 3) {
+                return CLASIFICACION.MARAUDER;
+            } else if (nni > 1.2 && coefVariacion > 0.8) {
+                return CLASIFICACION.COMMUTER;
+            } else {
+                return CLASIFICACION.MIXTO;
+            }
+        }
+
+        // ============================================
+        // GESTIÓN DE DATOS
+        // ============================================
+
+        function cargarCasosDemo() {
+            casos = [
+                { id: "001", lat_r: -34.700, lon_r: -58.550, lat_h: -34.720, lon_h: -58.480 },
+                { id: "002", lat_r: -34.680, lon_r: -58.510, lat_h: -34.650, lon_h: -58.430 },
+                { id: "003", lat_r: -34.710, lon_r: -58.530, lat_h: -34.690, lon_h: -58.500 },
+                { id: "004", lat_r: -34.660, lon_r: -58.560, lat_h: -34.670, lon_h: -58.510 },
+                { id: "005", lat_r: -34.690, lon_r: -58.490, lat_h: -34.730, lon_h: -58.460 },
+                { id: "006", lat_r: -34.675, lon_r: -58.525, lat_h: -34.705, lon_h: -58.455 },
+                { id: "007", lat_r: -34.695, lon_r: -58.540, lat_h: -34.660, lon_h: -58.490 }
+            ];
+            
+            document.getElementById('csvFileInput').value = '';
+            procesarAnalisis();
+            renderizarListaCasos();
+            mostrarToast("Serie de ejemplo cargada: " + casos.length + " casos");
+        }
+
+        function handleFileUpload(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            Papa.parse(file, {
+                header: true,
+                dynamicTyping: true,
+                skipEmptyLines: true,
+                complete: function(results) {
+                    const columnasRequeridas = ['id', 'lat_robo', 'lon_robo'];
+                    const columnas = results.meta.fields || [];
+                    const columnasFaltantes = columnasRequeridas.filter(c => !columnas.includes(c));
+                    
+                    if (columnasFaltantes.length > 0) {
+                        mostrarToast("ERROR: Columnas faltantes: " + columnasFaltantes.join(', '));
+                        return;
+                    }
+                    
+                    casos = results.data
+                        .filter(row => row.id && !isNaN(parseFloat(row.lat_robo)) && !isNaN(parseFloat(row.lon_robo)))
+                        .map(row => ({
+                            id: String(row.id),
+                            lat_r: parseFloat(row.lat_robo),
+                            lon_r: parseFloat(row.lon_robo),
+                            lat_h: row.lat_hallazgo !== undefined && row.lat_hallazgo !== null 
+                                   ? parseFloat(row.lat_hallazgo) : NaN,
+                            lon_h: row.lon_hallazgo !== undefined && row.lon_hallazgo !== null 
+                                   ? parseFloat(row.lon_hallazgo) : NaN
+                        }));
+                    
+                    if (casos.length === 0) {
+                        mostrarToast("No se encontraron casos válidos en el archivo");
+                        return;
+                    }
+                    
+                    procesarAnalisis();
+                    renderizarListaCasos();
+                    mostrarToast("CSV cargado: " + casos.length + " casos válidos");
+                },
+                error: function(err) {
+                    mostrarToast("Error al parsear CSV: " + err.message);
+                }
+            });
+        }
+
+        function agregarCasoManual() {
+            const id = document.getElementById('manual-id').value.trim();
+            const latR = parseFloat(document.getElementById('manual-lat-r').value);
+            const lonR = parseFloat(document.getElementById('manual-lon-r').value);
+            const latH = parseFloat(document.getElementById('manual-lat-h').value);
+            const lonH = parseFloat(document.getElementById('manual-lon-h').value);
+
+            // Validaciones
+            if (!id) {
+                mostrarToast("ERROR: Debes ingresar un ID para el caso");
+                return;
+            }
+
+            if (isNaN(latR) || isNaN(lonR)) {
+                mostrarToast("ERROR: Latitud y Longitud del robo son obligatorias y deben ser numéricas");
+                return;
+            }
+
+            if (latR < -90 || latR > 90 || lonR < -180 || lonR > 180) {
+                mostrarToast("ERROR: Coordenadas del robo fuera de rango");
+                return;
+            }
+
+            let caso = {
+                id: id,
+                lat_r: latR,
+                lon_r: lonR
+            };
+
+            // Si hay hallazgo, validar y agregar
+            if (!isNaN(latH) && !isNaN(lonH)) {
+                if (latH < -90 || latH > 90 || lonH < -180 || lonH > 180) {
+                    mostrarToast("ERROR: Coordenadas del hallazgo fuera de rango");
+                    return;
+                }
+                caso.lat_h = latH;
+                caso.lon_h = lonH;
+            } else if ((!isNaN(latH) && isNaN(lonH)) || (isNaN(latH) && !isNaN(lonH))) {
+                mostrarToast("ERROR: Si se proporciona hallazgo, ambas coordenadas (lat y lon) son necesarias");
+                return;
+            } else {
+                caso.lat_h = NaN;
+                caso.lon_h = NaN;
+            }
+
+            casos.push(caso);
+            procesarAnalisis();
+            renderizarListaCasos();
+            
+            // Limpiar formulario
+            document.getElementById('manual-id').value = '';
+            document.getElementById('manual-lat-r').value = '';
+            document.getElementById('manual-lon-r').value = '';
+            document.getElementById('manual-lat-h').value = '';
+            document.getElementById('manual-lon-h').value = '';
+            
+            mostrarToast("Caso agregado correctamente (ID: " + id + ")");
+        }
+
+        function eliminarCaso(id) {
+            casos = casos.filter(c => c.id !== id);
+            procesarAnalisis();
+            renderizarListaCasos();
+            mostrarToast("Caso eliminado (ID: " + id + ")");
+        }
+
+        function limpiarTodos() {
+            if (casos.length === 0) {
+                mostrarToast("No hay casos para limpiar");
+                return;
+            }
+            casos = [];
+            limpiarCapas();
+            document.getElementById('csvFileInput').value = '';
+            document.getElementById('m-robos').innerText = '0';
+            document.getElementById('m-hallazgos').innerText = '0';
+            document.getElementById('m-radio').innerText = '0.00 km';
+            document.getElementById('m-dist-media').innerText = '0.00 km';
+            document.getElementById('m-desv').innerText = '0.00 km';
+            document.getElementById('m-nni').innerText = '-';
+            document.getElementById('m-patron').innerText = '-';
+            renderizarListaCasos();
+            mostrarToast("Todos los casos han sido eliminados");
+        }
+
+        function renderizarListaCasos() {
+            const contenedor = document.getElementById('lista-casos');
+            contenedor.innerHTML = '';
+            
+            if (casos.length === 0) {
+                contenedor.innerHTML = '<div style="font-size:0.75rem; color: var(--text-muted);">No hay casos cargados.</div>';
+                return;
+            }
+            
+            casos.forEach(c => {
+                const div = document.createElement('div');
+                div.className = 'caso-item';
+                div.innerHTML = `
+                    <span>ID: ${c.id} (Robo: ${c.lat_r.toFixed(3)}, ${c.lon_r.toFixed(3)})</span>
+                    <button onclick="eliminarCaso('${c.id}')">Eliminar</button>
+                `;
+                contenedor.appendChild(div);
+            });
+        }
+
+        function mostrarToast(mensaje) {
+            const toast = document.getElementById('toast');
+            toast.textContent = mensaje;
+            toast.classList.add('show');
+            setTimeout(() => toast.classList.remove('show'), 3000);
+        }
+
+        // ============================================
+        // ANÁLISIS GEOGRÁFICO PRINCIPAL
+        // ============================================
+
+        function procesarAnalisis() {
+            limpiarCapas();
+            
+            if (casos.length === 0) {
+                return;
+            }
+            
+            if (casos.length < 2) {
+                mostrarToast("Se necesitan al menos 2 casos para el análisis");
+                return;
+            }
+
+            let distanciasRH = [];
+            let coordsParaBounds = [];
+
+            casos.forEach(c => {
+                L.circleMarker([c.lat_r, c.lon_r], {
+                    radius: 6, fillColor: "#ff5252", color: "#fff", weight: 1, fillOpacity: 0.8
+                }).bindPopup(`<b>Robo ID:</b> ${c.id}<br><b>Coordenadas:</b> ${c.lat_r.toFixed(4)}, ${c.lon_r.toFixed(4)}`)
+                  .addTo(capaRobos);
+                coordsParaBounds.push([c.lat_r, c.lon_r]);
+
+                if (!isNaN(c.lat_h) && !isNaN(c.lon_h)) {
+                    L.circleMarker([c.lat_h, c.lon_h], {
+                        radius: 5, fillColor: "#448aff", color: "#fff", weight: 1, fillOpacity: 0.8
+                    }).bindPopup(`<b>Hallazgo ID:</b> ${c.id}<br><b>Coordenadas:</b> ${c.lat_h.toFixed(4)}, ${c.lon_h.toFixed(4)}`)
+                      .addTo(capaHallazgos);
+                    coordsParaBounds.push([c.lat_h, c.lon_h]);
+
+                    L.polyline([[c.lat_r, c.lon_r], [c.lat_h, c.lon_h]], {
+                        color: '#69f0ae', weight: 2, opacity: 0.6, dashArray: '4, 4'
+                    }).addTo(capaVectores);
+
+                    const dRH = calcularHaversine(c.lat_r, c.lon_r, c.lat_h, c.lon_h);
+                    distanciasRH.push(dRH);
+                }
+            });
+
+            const centroide = calcularCentroide(casos);
+            
+            let radioCanter = 0;
+            casos.forEach(c => {
+                const d = calcularHaversine(centroide.lat, centroide.lon, c.lat_r, c.lon_r);
+                if (d > radioCanter) radioCanter = d;
+            });
+
+            L.circle([centroide.lat, centroide.lon], {
+                radius: radioCanter * 1000,
+                color: '#ffd700',
+                fillColor: '#ffd700',
+                fillOpacity: 0.1,
+                weight: 2
+            }).bindPopup(`<b>Círculo de Canter</b><br>Radio: ${radioCanter.toFixed(2)} km`).addTo(capaCanter);
+
+            L.circle([centroide.lat, centroide.lon], {
+                radius: radioCanter * 1000 / 3,
+                color: '#ff9800',
+                fillColor: '#ff9800',
+                fillOpacity: 0.05,
+                weight: 1,
+                dashArray: '6, 4'
+            }).bindPopup(`<b>Zona de Amortiguación</b><br>Radio: ${(radioCanter/3).toFixed(2)} km`).addTo(capaCanter);
+
+            L.marker([centroide.lat, centroide.lon])
+                .bindPopup(`<b>Centroide Estimado</b><br>Base probable de operaciones`)
+                .addTo(capaCentroide);
+
+            const nRobos = casos.length;
+            const nHallazgos = distanciasRH.length;
+            
+            const distMedia = distanciasRH.length > 0 
+                ? distanciasRH.reduce((a, b) => a + b, 0) / distanciasRH.length 
+                : 0;
+            
+            const desvEstandar = distanciasRH.length > 1
+                ? Math.sqrt(distanciasRH.reduce((sum, d) => sum + (d - distMedia) ** 2, 0) / (distanciasRH.length - 1))
+                : 0;
+            
+            const nni = calcularNNI(casos);
+            const patron = clasificarPatron(nni, desvEstandar, distMedia, radioCanter);
+
+            document.getElementById('m-robos').innerText = nRobos;
+            document.getElementById('m-hallazgos').innerText = nHallazgos;
+            document.getElementById('m-radio').innerText = `${radioCanter.toFixed(2)} km`;
+            document.getElementById('m-dist-media').innerText = distanciasRH.length > 0 ? `${distMedia.toFixed(2)} km` : "N/A";
+            document.getElementById('m-desv').innerText = distanciasRH.length > 1 ? `${desvEstandar.toFixed(2)} km` : "N/A";
+            document.getElementById('m-nni').innerText = nni !== null ? nni.toFixed(3) : "N/A";
+            document.getElementById('m-patron').innerText = patron;
+
+            try {
+                if (coordsParaBounds.length > 0) {
+                    const bounds = L.latLngBounds(coordsParaBounds);
+                    map.fitBounds(bounds.pad(0.15));
+                }
+            } catch (error) {
+                console.warn("No se pudo ajustar el mapa:", error.message);
+            }
+
+            actualizarCapas();
+        }
+
+        function limpiarCapas() {
+            capaRobos.clearLayers();
+            capaHallazgos.clearLayers();
+            capaVectores.clearLayers();
+            capaCanter.clearLayers();
+            capaCentroide.clearLayers();
+        }
+
+        function actualizarCapas() {
+            const chkCanter = document.getElementById('chkCanter').checked;
+            const chkVectores = document.getElementById('chkVectores').checked;
+            const chkCentroide = document.getElementById('chkCentroide').checked;
+
+            if (chkCanter) map.addLayer(capaCanter); else map.removeLayer(capaCanter);
+            if (chkVectores) map.addLayer(capaVectores); else map.removeLayer(capaVectores);
+            if (chkCentroide) map.addLayer(capaCentroide); else map.removeLayer(capaCentroide);
+        }
+    </script>
+</body>
+</html>
